@@ -20,7 +20,14 @@ from edgeauth.study.stats import (
 )
 
 CACHE = Path(__file__).resolve().parents[1] / ".edgeauth-study"
-needs_cache = pytest.mark.skipif(not CACHE.exists(), reason="local study cache not present")
+LFW_FILES = (
+    CACHE / "datasets" / "lfw" / "dataset.json",
+    CACHE / "embeddings" / "lfw" / "sface-fp32.npz",
+)
+needs_cache = pytest.mark.skipif(
+    not all(path.exists() for path in LFW_FILES),
+    reason="LFW dataset and SFace embeddings not in the local study cache",
+)
 
 
 def explicit_resample(outcomes, a, b, counts):

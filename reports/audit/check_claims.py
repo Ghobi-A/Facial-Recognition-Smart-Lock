@@ -30,6 +30,7 @@ DOCS = [
     "reports/findings.md",
     "reports/portfolio_summary.md",
     "RELEASE_NOTES.md",
+    "reports/audit/AUDIT.md",
 ]
 SKIP_KEYS = {"curve", "sustained", "t", "fps", "temp_c", "power_w"}
 # methodological constants, not results
