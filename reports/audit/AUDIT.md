@@ -55,7 +55,7 @@ the physical Raspberry Pi benchmark, and no Pi results are claimed.
 | Lint / format | `ruff check` and `ruff format --check` clean on `src dashboard tests pi reports/audit` |
 | CI (PR #3) | green on ubuntu 3.10, ubuntu 3.12, windows 3.12; runs the claim checker |
 | Determinism | `analyse` re-run gives a **byte-identical** `lfw_verification.json` |
-| Clean-clone reproduction | fresh clone of the pushed commit, fresh venv, fresh downloads and embeddings: `lfw_verification.json` **byte-identical**; CFP and CelebA in progress at time of writing |
+| Clean-clone reproduction | fresh clone of the pushed commit, fresh venv, fresh downloads and embeddings: **all four results files (LFW, CFP-FF, CFP-FP, CelebA) and `tables.md` byte-identical** to the committed versions |
 | Claim audit | strict headline check plus screen: 0 unsupported numbers across README, report, model card, portfolio summary and release notes |
 | Provenance | CFP SHA-256 pinned; CelebA revision and per-shard SHA-256 pinned; model weights pinned by digest; manifest SHA-256 recorded in every results file. Licences in DATA_LICENSES.md |
 | Repository hygiene | `git ls-files`: no images, embeddings, parquet files, ONNX weights, pickles, databases, `mlflow.db` or `.edgeauth-study`. Results contain aggregates only (no names) |
