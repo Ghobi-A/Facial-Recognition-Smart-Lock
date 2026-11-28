@@ -14,6 +14,7 @@ Format follows Mitchell et al., *Model Cards for Model Reporting* (2019). Number
 | Baseline | dlib ResNet-34 128-d embedding via `face_recognition` 1.3 (the 2022 smart lock), Euclidean distance |
 | Presentation attack screen | OpenVINO `anti-spoof-mn3` (lab pipeline only; not part of the LFW study) |
 | Weights | Pre-trained third-party weights, pinned by SHA-256; no training or fine-tuning in this repo |
+| Training data | dlib: about 3M images, 7,485 identities (FaceScrub, VGG Face, web); **LFW identities excluded** by its author. SFace: **not stated** on the OpenCV model card (the SFace paper uses CASIA-WebFace / MS1M) |
 | Licences | SFace: Apache-2.0, YuNet: MIT (OpenCV Zoo); dlib models: CC0 (`face_recognition_models`); LFW: research use |
 
 ## Intended use
@@ -73,10 +74,17 @@ Full results: [`reports/findings.md`](reports/findings.md) and
 * Face embeddings are biometric special-category data under UK GDPR Art. 9. The lab stores
   templates encrypted (AES-GCM), keyed by pseudonymous IDs, and the study uses only public
   benchmarks. No face images are committed; figures show aggregates only.
-* **Known disparities.** SFace rejects women about twice as often as men and falsely accepts
-  female strangers about twice as often, on both LFW and CelebA. Its false accepts against
-  Black strangers are about 4× the White rate on LFW. Any deployment should measure these on
-  its own captures.
+* **Known disparities (95% person-level CIs, at FAR 0.1%).**
+  * SFace: female/male FAR 2.2× (1.9–2.5) and FRR 2.5× (1.1–4.8) on LFW, and 1.76× / 1.91× on
+    CelebA (annotated labels).
+  * SFace: Black/White FAR 3.9× (2.5–5.7) on LFW.
+  * The 2022 dlib pipeline: Asian/White FAR 139× (101–186) and Black/White 66× (44–95) on LFW.
+
+  Ethnicity labels are classifier *estimates* on one dataset. Any deployment should measure
+  these disparities on its own captures.
+* **Possible training contamination.** All benchmarks are celebrity photos. SFace's
+  undocumented training data may include them, which would inflate its results. dlib excluded
+  LFW identities.
 * Results on LFW do not transfer to a specific door camera without re-calibrating on
   consented data from that camera.
 * The pipeline has not been tested for spoof resistance on the LFW study, by design: LFW

@@ -13,12 +13,14 @@ from pathlib import Path
 
 import numpy as np
 
-from . import dense, embedders, lfw
+from . import audit, dense, embedders, lfw
 from .datasets import DEMOGRAPHIC_KEYS, Dataset, half_of
 from .stats import (
     FAR_TARGETS,
     Scores,
+    _interval,
     cross_calibrated,
+    eer,
     pair_bootstrap,
     person_bootstrap,
     person_curve_stats,
@@ -90,6 +92,16 @@ def analyse(dataset: Dataset, embedding_dir: Path, seed: int = 2022) -> dict:
         "models": {},
     }
 
+    # pairs every available model acquired (both faces detected): the common population
+    common = np.ones(len(rows), dtype=bool)
+    for model in embedders.MODELS:
+        if (embedding_dir / f"{model}.npz").exists():
+            index, vectors, _ = embedders.load(embedding_dir / f"{model}.npz")
+            ok = np.all(np.isfinite(vectors), axis=1)
+            common &= np.array([ok[index[r.image_a]] and ok[index[r.image_b]] for r in rows])
+    results["common_acquired_pairs"] = int(common.sum())
+    results["common_acquired_genuine_pairs"] = int(common[genuine].sum())
+
     for model in embedders.MODELS:
         path = embedding_dir / f"{model}.npz"
         if not path.exists():
@@ -129,6 +141,7 @@ def analyse(dataset: Dataset, embedding_dir: Path, seed: int = 2022) -> dict:
             "curve": {"far": far_curve[keep].tolist(), "frr": frr_curve[keep].tolist()},
             "operating_points": {},
             "subgroups": {},
+            "audit": {"frr_decomposition": {}, "common_acquired": {}, "concentration": {}},
         }
 
         policies: dict[str, list[float]] = {}
@@ -151,6 +164,32 @@ def analyse(dataset: Dataset, embedding_dir: Path, seed: int = 2022) -> dict:
                 "far": dense.far_with_ci(blocks, accepted_blocks[name], draws),
                 "far_protocol_pairs": person_bootstrap(i_accept, *i_people, draws),
             }
+            op = entry["operating_points"][name]
+            audit_entry = entry["audit"]
+            audit_entry["frr_decomposition"][name] = audit.frr_decomposition(
+                scores.genuine, g_accept, g_people, draws
+            )
+            cg = common[genuine]
+            audit_entry["common_acquired"][name] = person_bootstrap(
+                ~g_accept[cg], g_people[0][cg], g_people[1][cg], draws
+            )
+            if name.startswith("far_"):
+                audit_entry["concentration"][name] = audit.concentration(
+                    accepted_blocks[name], op["far"], op["frr"]
+                )
+        cg, ci_ = common[genuine], common[~genuine]
+        entry["audit"]["common_acquired"]["eer"] = eer(
+            Scores(scores.genuine[cg], scores.impostor[ci_])
+        )[0]
+        entry["audit"]["threshold_sensitivity"] = audit.threshold_sensitivity(
+            blocks,
+            1e-3,
+            scores.genuine,
+            half[genuine],
+            g_people,
+            draws,
+            entry["operating_points"]["far_1e-03"]["frr"],
+        )
 
         for name in SUBGROUP_POLICIES:
             used = policies[name]
@@ -205,6 +244,7 @@ def analyse(dataset: Dataset, embedding_dir: Path, seed: int = 2022) -> dict:
                         ]
                         cell["far"] = _far_both(blocks, both_clean, masks, draws)
                     groups.setdefault(key, {})["yes" if value else "no"] = cell
+            audit.add_ratios(groups)
             entry["subgroups"][name] = groups
         results["models"][model] = entry
     return results
@@ -226,6 +266,4 @@ def _far_both(blocks, matrices, clean_masks, draws) -> tuple:
         return (None, None, None)
     with np.errstate(invalid="ignore", divide="ignore"):
         estimates = numerator / denominator
-    estimates = estimates[np.isfinite(estimates)]
-    low, high = np.percentile(estimates, dense.CONFIDENCE)
-    return (float(accepted_total / attempts_total), float(low), float(high))
+    return _interval(float(accepted_total / attempts_total), estimates)

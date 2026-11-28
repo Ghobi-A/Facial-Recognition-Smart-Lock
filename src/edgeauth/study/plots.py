@@ -270,7 +270,8 @@ def thermal(bench: dict, path: Path) -> None:
         _style(ax)
     top.legend(frameon=False, fontsize=8)
     board = bench["device"].get("board") or bench["device"].get("cpu", "")
-    top.set_title(f"Sustained load on {board}", color=TEXT, fontsize=10, loc="left")
+    note = "" if bench.get("measured_on_target_hardware") else " (development machine, not a Pi)"
+    top.set_title(f"Sustained load on {board}{note}", color=TEXT, fontsize=10, loc="left")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -318,8 +319,13 @@ def tradeoff(results: dict, bench: dict, path: Path) -> None:
     axes[0].set_ylabel("Equal error rate (lower is better)", color=TEXT)
     axes[0].yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=1))
     board = bench["device"].get("board") or bench["device"].get("cpu", bench["device"]["machine"])
+    note = "" if bench.get("measured_on_target_hardware") else " (development machine, not a Pi)"
     fig.suptitle(
-        f"Accuracy vs edge cost - measured on {board}", color=TEXT, fontsize=11, x=0.01, ha="left"
+        f"Accuracy vs edge cost - latency measured on {board}{note}",
+        color=TEXT,
+        fontsize=10,
+        x=0.01,
+        ha="left",
     )
     fig.tight_layout()
     fig.savefig(path)

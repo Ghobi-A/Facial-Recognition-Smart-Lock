@@ -56,6 +56,46 @@ LFW View 2: 6,000 pairs in 10 identity-disjoint folds
 | SFace INT8 | far_1e-03 | 0.100% (0.094–0.106) | 1.73% (1.19–2.31) | 1.73% (1.27–2.20) |
 | SFace INT8 | far_1e-04 | 0.010% (0.009–0.011) | 3.87% (3.04–4.75) | 3.87% (3.23–4.57) |
 
+### Audit diagnostics
+
+#### FRR at FAR 0.1%: detector failures vs matcher rejections (shares of attempts)
+
+| Model | FRR | Failure to acquire | Recognition |
+|---|---|---|---|
+| dlib (2022) | 8.67% (7.46–9.86) | 0.63% (0.33–0.98) | 8.03% (6.92–9.18) |
+| SFace FP32 | 1.53% (1.06–2.06) | 0.00% (0.00–0.00) | 1.53% (1.06–2.06) |
+| SFace INT8 | 1.73% (1.19–2.31) | 0.00% (0.00–0.00) | 1.73% (1.19–2.31) |
+
+#### Common-acquired population (2,981 genuine pairs where every model detected both faces)
+
+| Model | FRR @ FAR 0.1% | EER (common) | EER (all attempts) |
+|---|---|---|---|
+| dlib (2022) | 8.08% (6.96–9.25) | 0.94% | 1.37% |
+| SFace FP32 | 1.34% (0.90–1.83) | 0.64% | 0.80% |
+| SFace INT8 | 1.54% (1.05–2.10) | 0.81% | 0.87% |
+
+#### False-accept concentration and effective events at fixed FAR
+
+| Model | Policy | False-accept image pairs | People involved | Person pairs | Effective independent events | Top-10 person-pair share |
+|---|---|---|---|---|---|---|
+| dlib (2022) | far_1e-02 | 148,243 | 4,256 | 83,097 | 760 | 0.5% |
+| dlib (2022) | far_1e-03 | 14,956 | 2,783 | 8,551 | 79 | 2.6% |
+| dlib (2022) | far_1e-04 | 1,473 | 423 | 854 | 18 | 11.3% |
+| SFace FP32 | far_1e-02 | 148,245 | 4,280 | 98,408 | 2,665 | 0.3% |
+| SFace FP32 | far_1e-03 | 14,816 | 3,858 | 11,255 | 1,017 | 1.2% |
+| SFace FP32 | far_1e-04 | 1,482 | 1,545 | 1,201 | 226 | 5.4% |
+| SFace INT8 | far_1e-02 | 148,182 | 4,281 | 99,146 | 2,426 | 0.3% |
+| SFace INT8 | far_1e-03 | 14,790 | 3,802 | 11,296 | 955 | 1.1% |
+| SFace INT8 | far_1e-04 | 1,482 | 1,498 | 1,219 | 219 | 4.7% |
+
+#### Threshold-calibration uncertainty (FAR 0.1%, threshold re-selected per resample)
+
+| Model | FRR, fixed threshold | FRR, recalibrated | CI width ratio |
+|---|---|---|---|
+| dlib (2022) | 8.67% (7.46–9.86) | 8.67% (7.19–10.20) | 1.26× |
+| SFace FP32 | 1.53% (1.06–2.06) | 1.53% (1.05–2.00) | 0.95× |
+| SFace INT8 | 1.73% (1.19–2.31) | 1.73% (1.25–2.31) | 0.96× |
+
 ### Person-level vs pair-level intervals
 
 | Model | Policy | FRR CI width, pairs | FRR CI width, people | Ratio |
@@ -71,32 +111,32 @@ LFW View 2: 6,000 pairs in 10 identity-disjoint folds
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (1,054 people) | 0.107% (0.070–0.157) | 0.249% (0.216–0.283) | 0.308% (0.267–0.356) |
+| female (1,054 people) | 0.107% (0.070–0.157); 0.7× (0.5–1.1) vs male | 0.249% (0.216–0.283); 2.2× (1.9–2.5) vs male | 0.308% (0.267–0.356); 2.8× (2.4–3.2) vs male |
 | male (3,217 people) | 0.147% (0.117–0.188) | 0.114% (0.106–0.125) | 0.111% (0.102–0.120) |
 
 ### False rejects by sex (FAR fixed at 0.1%)
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (1,054 people) | 8.939% (6.602–11.625) | 2.793% (1.494–4.173) | 2.793% (1.449–4.297) |
+| female (1,054 people) | 8.939% (6.602–11.625); 1.0× (0.7–1.4) vs male | 2.793% (1.494–4.173); 2.5× (1.1–4.8) vs male | 2.793% (1.449–4.297); 2.0× (0.9–3.7) vs male |
 | male (3,217 people) | 8.581% (7.183–9.963) | 1.138% (0.671–1.691) | 1.401% (0.869–2.057) |
 
 ### False accepts, same-group strangers by ethnicity (FAR fixed at 0.1%)
 
 | Ethnicity | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| asian (415 people) | 6.017% (4.438–7.917) | 0.131% (0.075–0.243) | 0.131% (0.078–0.218) |
-| black (266 people) | 2.864% (1.937–4.063) | 0.463% (0.292–0.680) | 0.434% (0.280–0.634) |
-| indian (172 people) | 0.231% (0.100–0.413) | 0.275% (0.108–0.540) | 0.256% (0.089–0.525) |
+| asian (415 people) | 6.017% (4.438–7.917); 138.7× (100.9–185.8) vs white | 0.131% (0.075–0.243); 1.1× (0.6–2.0) vs white | 0.131% (0.078–0.218); 1.1× (0.7–1.8) vs white |
+| black (266 people) | 2.864% (1.937–4.063); 66.0× (44.1–95.3) vs white | 0.463% (0.292–0.680); 3.9× (2.5–5.7) vs white | 0.434% (0.280–0.634); 3.6× (2.3–5.2) vs white |
+| indian (172 people) | 0.231% (0.100–0.413); 5.3× (2.3–9.7) vs white | 0.275% (0.108–0.540); 2.3× (0.9–4.5) vs white | 0.256% (0.089–0.525); 2.1× (0.7–4.4) vs white |
 | white (3,418 people) | 0.043% (0.038–0.049) | 0.118% (0.111–0.128) | 0.119% (0.112–0.128) |
 
 ### False rejects by ethnicity (FAR fixed at 0.1%)
 
 | Ethnicity | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| asian (415 people) | 4.098% (1.249–8.001) | 2.459% (0.424–4.925) | 2.869% (0.797–5.580) |
-| black (266 people) | 5.385% (1.652–10.000) | 0.769% (0.000–2.679) | 0.769% (0.000–2.679) |
-| indian (172 people) | 6.757% (1.176–15.224) | 1.351% (0.000–4.688) | 1.351% (0.000–4.688) |
+| asian (415 people) | 4.098% (1.249–8.001); 0.4× (0.1–0.9) vs white | 2.459% (0.424–4.925); 1.7× (0.3–3.6) vs white | 2.869% (0.797–5.580); 1.7× (0.4–3.6) vs white |
+| black (266 people) | 5.385% (1.652–10.000); 0.6× (0.2–1.1) vs white | 0.769% (0.000–2.679); 0.5× (0.0–2.0) vs white | 0.769% (0.000–2.679); 0.5× (0.0–1.8) vs white |
+| indian (172 people) | 6.757% (1.176–15.224); 0.7× (0.1–1.6) vs white | 1.351% (0.000–4.688); 0.9× (0.0–3.4) vs white | 1.351% (0.000–4.688); 0.8× (0.0–2.9) vs white |
 | white (3,418 people) | 9.326% (7.946–10.654) | 1.489% (0.988–2.047) | 1.685% (1.114–2.302) |
 
 ### False accepts, same-group strangers by pose turned (FAR fixed at 0.1%)
@@ -159,32 +199,32 @@ LFW View 2: 6,000 pairs in 10 identity-disjoint folds
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (1,054 people) | 0.481% (0.396–0.584) | 0.306% (0.266–0.347) | 0.339% (0.288–0.407) |
+| female (1,054 people) | 0.481% (0.396–0.584); 0.9× (0.7–1.1) vs male | 0.306% (0.266–0.347); 2.1× (1.8–2.4) vs male | 0.339% (0.288–0.407); 2.6× (2.2–3.2) vs male |
 | male (3,217 people) | 0.555% (0.492–0.628) | 0.147% (0.136–0.160) | 0.130% (0.118–0.143) |
 
 ### False rejects by sex (cost 10:1)
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (1,054 people) | 3.352% (1.849–5.082) | 2.654% (1.359–3.995) | 2.793% (1.449–4.297) |
+| female (1,054 people) | 3.352% (1.849–5.082); 1.1× (0.6–1.9) vs male | 2.654% (1.359–3.995); 2.8× (1.2–5.7) vs male | 2.793% (1.449–4.297); 1.6× (0.8–2.9) vs male |
 | male (3,217 people) | 2.933% (2.062–3.805) | 0.963% (0.536–1.467) | 1.751% (1.156–2.443) |
 
 ### False accepts, same-group strangers by ethnicity (cost 10:1)
 
 | Ethnicity | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| asian (415 people) | 12.781% (10.145–15.751) | 0.156% (0.094–0.259) | 0.150% (0.081–0.272) |
-| black (266 people) | 7.870% (5.867–10.267) | 0.539% (0.342–0.772) | 0.485% (0.311–0.682) |
-| indian (172 people) | 1.145% (0.718–1.632) | 0.325% (0.133–0.590) | 0.269% (0.083–0.647) |
+| asian (415 people) | 12.781% (10.145–15.751); 43.3× (34.0–54.4) vs white | 0.156% (0.094–0.259); 1.0× (0.6–1.8) vs white | 0.150% (0.081–0.272); 1.1× (0.6–2.0) vs white |
+| black (266 people) | 7.870% (5.867–10.267); 26.7× (19.6–35.3) vs white | 0.539% (0.342–0.772); 3.6× (2.3–5.2) vs white | 0.485% (0.311–0.682); 3.4× (2.2–4.8) vs white |
+| indian (172 people) | 1.145% (0.718–1.632); 3.9× (2.4–5.6) vs white | 0.325% (0.133–0.590); 2.2× (0.9–4.0) vs white | 0.269% (0.083–0.647); 1.9× (0.6–4.6) vs white |
 | white (3,418 people) | 0.295% (0.271–0.321) | 0.149% (0.140–0.161) | 0.142% (0.130–0.155) |
 
 ### False rejects by ethnicity (cost 10:1)
 
 | Ethnicity | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| asian (415 people) | 2.459% (0.000–5.993) | 2.459% (0.424–4.925) | 2.869% (0.797–5.580) |
-| black (266 people) | 3.077% (0.000–7.464) | 0.000% (0.000–0.000) | 0.769% (0.000–2.679) |
-| indian (172 people) | 2.703% (0.000–7.502) | 1.351% (0.000–4.688) | 1.351% (0.000–4.688) |
+| asian (415 people) | 2.459% (0.000–5.993); 0.8× (0.0–2.0) vs white | 2.459% (0.424–4.925); 1.8× (0.3–4.3) vs white | 2.869% (0.797–5.580); 1.4× (0.4–2.9) vs white |
+| black (266 people) | 3.077% (0.000–7.464); 1.0× (0.0–2.5) vs white | 0.000% (0.000–0.000); 0.0× (0.0–0.0) vs white | 0.769% (0.000–2.679); 0.4× (0.0–1.5) vs white |
+| indian (172 people) | 2.703% (0.000–7.502); 0.9× (0.0–2.5) vs white | 1.351% (0.000–4.688); 1.0× (0.0–3.9) vs white | 1.351% (0.000–4.688); 0.7× (0.0–2.4) vs white |
 | white (3,418 people) | 3.096% (2.312–3.891) | 1.332% (0.855–1.893) | 1.998% (1.397–2.671) |
 
 ### False accepts, same-group strangers by pose turned (cost 10:1)
@@ -278,6 +318,46 @@ CFP FF protocol (Sengupta et al., 2016), 500 celebrities; halves re-assigned by 
 | SFace INT8 | far_1e-03 | 0.111% (0.092–0.134) | 2.74% (2.06–3.46) | 2.74% (2.23–3.31) |
 | SFace INT8 | far_1e-04 | 0.011% (0.007–0.015) | 5.66% (4.63–6.71) | 5.66% (4.89–6.46) |
 
+### Audit diagnostics
+
+#### FRR at FAR 0.1%: detector failures vs matcher rejections (shares of attempts)
+
+| Model | FRR | Failure to acquire | Recognition |
+|---|---|---|---|
+| dlib (2022) | 7.74% (6.51–9.00) | 1.46% (0.94–2.06) | 6.29% (5.17–7.46) |
+| SFace FP32 | 2.06% (1.46–2.71) | 0.20% (0.00–0.46) | 1.86% (1.31–2.43) |
+| SFace INT8 | 2.74% (2.06–3.46) | 0.20% (0.00–0.46) | 2.54% (1.89–3.20) |
+
+#### Common-acquired population (3,444 genuine pairs where every model detected both faces)
+
+| Model | FRR @ FAR 0.1% | EER (common) | EER (all attempts) |
+|---|---|---|---|
+| dlib (2022) | 6.36% (5.21–7.54) | 0.87% | 1.82% |
+| SFace FP32 | 1.77% (1.25–2.33) | 0.69% | 0.80% |
+| SFace INT8 | 2.35% (1.74–3.04) | 0.75% | 0.95% |
+
+#### False-accept concentration and effective events at fixed FAR
+
+| Model | Policy | False-accept image pairs | People involved | Person pairs | Effective independent events | Top-10 person-pair share |
+|---|---|---|---|---|---|---|
+| dlib (2022) | far_1e-02 | 50,404 | 499 | 5,783 | 108 | 1.8% |
+| dlib (2022) | far_1e-03 | 4,826 | 363 | 615 | 9 | 15.0% |
+| dlib (2022) | far_1e-04 | 731 | 57 | 96 | 3 | 46.2% |
+| SFace FP32 | far_1e-02 | 52,770 | 500 | 11,285 | 635 | 1.3% |
+| SFace FP32 | far_1e-03 | 5,314 | 499 | 1,894 | 150 | 6.7% |
+| SFace FP32 | far_1e-04 | 550 | 288 | 260 | 30 | 23.1% |
+| SFace INT8 | far_1e-02 | 53,383 | 500 | 11,464 | 457 | 1.3% |
+| SFace INT8 | far_1e-03 | 5,724 | 493 | 1,952 | 105 | 6.4% |
+| SFace INT8 | far_1e-04 | 555 | 259 | 250 | 24 | 22.7% |
+
+#### Threshold-calibration uncertainty (FAR 0.1%, threshold re-selected per resample)
+
+| Model | FRR, fixed threshold | FRR, recalibrated | CI width ratio |
+|---|---|---|---|
+| dlib (2022) | 7.74% (6.51–9.00) | 7.74% (4.82–13.63) | 3.54× |
+| SFace FP32 | 2.06% (1.46–2.71) | 2.06% (1.49–2.77) | 1.02× |
+| SFace INT8 | 2.74% (2.06–3.46) | 2.74% (1.97–3.54) | 1.12× |
+
 ### False accepts, same-group strangers by pose turned (FAR fixed at 0.1%)
 
 | Pose Turned | dlib (2022) | SFace FP32 | SFace INT8 |
@@ -368,6 +448,46 @@ CFP FP protocol (Sengupta et al., 2016), 500 celebrities; halves re-assigned by 
 | SFace INT8 | far_1e-02 | 1.017% (0.939–1.105) | 16.40% (14.86–18.09) | 16.40% (15.26–17.69) |
 | SFace INT8 | far_1e-03 | 0.105% (0.090–0.122) | 31.06% (28.94–33.34) | 31.06% (29.49–32.57) |
 | SFace INT8 | far_1e-04 | 0.011% (0.008–0.015) | 47.63% (45.06–50.17) | 47.63% (45.97–49.29) |
+
+### Audit diagnostics
+
+#### FRR at FAR 0.1%: detector failures vs matcher rejections (shares of attempts)
+
+| Model | FRR | Failure to acquire | Recognition |
+|---|---|---|---|
+| dlib (2022) | 86.46% (84.86–88.31) | 70.34% (67.91–72.91) | 16.11% (14.20–17.94) |
+| SFace FP32 | 26.80% (24.89–28.80) | 1.46% (0.89–2.09) | 25.34% (23.40–27.37) |
+| SFace INT8 | 31.06% (28.94–33.34) | 1.46% (0.89–2.09) | 29.60% (27.54–31.89) |
+
+#### Common-acquired population (1,032 genuine pairs where every model detected both faces)
+
+| Model | FRR @ FAR 0.1% | EER (common) | EER (all attempts) |
+|---|---|---|---|
+| dlib (2022) | 54.26% (49.96–58.87) | 8.16% | 49.59% |
+| SFace FP32 | 11.43% (8.74–14.33) | 2.41% | 7.04% |
+| SFace INT8 | 15.02% (11.94–18.34) | 3.00% | 7.23% |
+
+#### False-accept concentration and effective events at fixed FAR
+
+| Model | Policy | False-accept image pairs | People involved | Person pairs | Effective independent events | Top-10 person-pair share |
+|---|---|---|---|---|---|---|
+| dlib (2022) | far_1e-02 | 70,594 | 500 | 13,143 | 266 | 1.2% |
+| dlib (2022) | far_1e-03 | 6,752 | 479 | 2,318 | 30 | 7.9% |
+| dlib (2022) | far_1e-04 | 793 | 208 | 283 | 7 | 28.2% |
+| SFace FP32 | far_1e-02 | 73,711 | 500 | 18,322 | 798 | 1.0% |
+| SFace FP32 | far_1e-03 | 7,448 | 499 | 3,305 | 217 | 4.1% |
+| SFace FP32 | far_1e-04 | 768 | 376 | 492 | 55 | 12.4% |
+| SFace INT8 | far_1e-02 | 73,415 | 500 | 18,329 | 589 | 1.0% |
+| SFace INT8 | far_1e-03 | 7,599 | 500 | 3,303 | 160 | 4.3% |
+| SFace INT8 | far_1e-04 | 789 | 352 | 485 | 45 | 12.3% |
+
+#### Threshold-calibration uncertainty (FAR 0.1%, threshold re-selected per resample)
+
+| Model | FRR, fixed threshold | FRR, recalibrated | CI width ratio |
+|---|---|---|---|
+| dlib (2022) | 86.46% (84.86–88.31) | 86.46% (84.14–89.09) | 1.43× |
+| SFace FP32 | 26.80% (24.89–28.80) | 26.80% (24.37–28.66) | 1.10× |
+| SFace INT8 | 31.06% (28.94–33.34) | 31.06% (28.65–33.18) | 1.03× |
 
 ### False accepts, same-group strangers by pose turned (FAR fixed at 0.1%)
 
@@ -460,18 +580,58 @@ CelebA test split (Liu et al., 2015): 1,000 identities unseen in training; 3 gen
 | SFace INT8 | far_1e-03 | 0.100% (0.089–0.113) | 12.07% (10.53–13.57) | 12.07% (10.94–13.26) |
 | SFace INT8 | far_1e-04 | 0.010% (0.008–0.012) | 17.80% (16.23–19.56) | 17.80% (16.40–19.09) |
 
+### Audit diagnostics
+
+#### FRR at FAR 0.1%: detector failures vs matcher rejections (shares of attempts)
+
+| Model | FRR | Failure to acquire | Recognition |
+|---|---|---|---|
+| dlib (2022) | 20.70% (18.97–22.43) | 5.08% (4.14–5.98) | 15.62% (14.11–17.30) |
+| SFace FP32 | 10.43% (9.03–11.86) | 0.03% (0.00–0.10) | 10.40% (9.00–11.82) |
+| SFace INT8 | 12.07% (10.53–13.57) | 0.03% (0.00–0.10) | 12.04% (10.51–13.53) |
+
+#### Common-acquired population (2,784 genuine pairs where every model detected both faces)
+
+| Model | FRR @ FAR 0.1% | EER (common) | EER (all attempts) |
+|---|---|---|---|
+| dlib (2022) | 16.45% (14.88–18.21) | 3.62% | 7.71% |
+| SFace FP32 | 9.16% (7.77–10.54) | 4.91% | 5.35% |
+| SFace INT8 | 10.70% (9.28–12.19) | 4.88% | 5.28% |
+
+#### False-accept concentration and effective events at fixed FAR
+
+| Model | Policy | False-accept image pairs | People involved | Person pairs | Effective independent events | Top-10 person-pair share |
+|---|---|---|---|---|---|---|
+| dlib (2022) | far_1e-02 | 177,019 | 1,000 | 29,119 | 333 | 0.7% |
+| dlib (2022) | far_1e-03 | 17,819 | 919 | 3,089 | 26 | 5.5% |
+| dlib (2022) | far_1e-04 | 1,822 | 162 | 295 | 6 | 28.6% |
+| SFace FP32 | far_1e-02 | 175,839 | 1,000 | 45,809 | 933 | 0.5% |
+| SFace FP32 | far_1e-03 | 17,635 | 987 | 7,386 | 367 | 2.1% |
+| SFace FP32 | far_1e-04 | 1,781 | 718 | 1,048 | 120 | 7.6% |
+| SFace INT8 | far_1e-02 | 175,764 | 1,000 | 45,270 | 624 | 0.5% |
+| SFace INT8 | far_1e-03 | 17,596 | 973 | 7,457 | 267 | 2.0% |
+| SFace INT8 | far_1e-04 | 1,756 | 684 | 1,077 | 115 | 6.8% |
+
+#### Threshold-calibration uncertainty (FAR 0.1%, threshold re-selected per resample)
+
+| Model | FRR, fixed threshold | FRR, recalibrated | CI width ratio |
+|---|---|---|---|
+| dlib (2022) | 20.70% (18.97–22.43) | 20.70% (18.13–24.76) | 1.91× |
+| SFace FP32 | 10.43% (9.03–11.86) | 10.43% (9.18–11.87) | 0.95× |
+| SFace INT8 | 12.07% (10.53–13.57) | 12.07% (10.63–13.72) | 1.02× |
+
 ### False accepts, same-group strangers by sex (FAR fixed at 0.1%)
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (579 people) | 0.175% (0.108–0.269) | 0.192% (0.171–0.216) | 0.213% (0.188–0.241) |
+| female (579 people) | 0.175% (0.108–0.269); 1.0× (0.5–2.2) vs male | 0.192% (0.171–0.216); 1.8× (1.4–2.2) vs male | 0.213% (0.188–0.241); 2.3× (1.8–3.1) vs male |
 | male (421 people) | 0.167% (0.098–0.270) | 0.109% (0.089–0.136) | 0.091% (0.072–0.115) |
 
 ### False rejects by sex (FAR fixed at 0.1%)
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (579 people) | 21.739% (19.341–24.240) | 13.043% (10.881–15.148) | 14.630% (12.384–16.753) |
+| female (579 people) | 21.739% (19.341–24.240); 1.1× (1.0–1.4) vs male | 13.043% (10.881–15.148); 1.9× (1.4–2.6) vs male | 14.630% (12.384–16.753); 1.7× (1.3–2.2) vs male |
 | male (421 people) | 19.253% (16.730–21.782) | 6.824% (5.126–8.616) | 8.530% (6.735–10.503) |
 
 ### False accepts, same-group strangers by pose turned (FAR fixed at 0.1%)
@@ -534,14 +694,14 @@ CelebA test split (Liu et al., 2015): 1,000 identities unseen in training; 3 gen
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (579 people) | 0.564% (0.449–0.724) | 0.438% (0.378–0.498) | 0.588% (0.531–0.654) |
+| female (579 people) | 0.564% (0.449–0.724); 1.2× (0.8–1.8) vs male | 0.438% (0.378–0.498); 1.7× (1.3–2.2) vs male | 0.588% (0.531–0.654); 2.1× (1.7–2.6) vs male |
 | male (421 people) | 0.487% (0.357–0.659) | 0.261% (0.208–0.327) | 0.280% (0.234–0.336) |
 
 ### False rejects by sex (cost 10:1)
 
 | Sex | dlib (2022) | SFace FP32 | SFace INT8 |
 |---|---|---|---|
-| female (579 people) | 14.865% (12.854–17.149) | 11.516% (9.581–13.454) | 12.162% (10.078–14.121) |
+| female (579 people) | 14.865% (12.854–17.149); 1.0× (0.8–1.3) vs male | 11.516% (9.581–13.454); 1.9× (1.4–2.7) vs male | 12.162% (10.078–14.121); 1.8× (1.3–2.4) vs male |
 | male (421 people) | 14.703% (12.531–16.939) | 6.011% (4.457–7.753) | 6.824% (5.268–8.563) |
 
 ### False accepts, same-group strangers by pose turned (cost 10:1)

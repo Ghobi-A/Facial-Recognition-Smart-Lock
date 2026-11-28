@@ -123,6 +123,7 @@ def benchmark(args) -> None:
         paths["models"],
         available,
         duration=args.duration,
+        repeats=args.repeats,
     )
     name = args.label or result["device"]["machine"]
     out = paths["results"] / f"benchmark_{name}.json"
@@ -199,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     b = commands.add_parser("benchmark", help="latency / memory / power / thermals on this device")
     b.add_argument("--probes", type=int, default=200)
     b.add_argument("--duration", type=float, default=0, help="sustained-load seconds (e.g. 300)")
+    b.add_argument("--repeats", type=int, default=3, help="fresh-process latency runs per model")
     b.add_argument("--label", help="results file label, e.g. pi5 (default: CPU architecture)")
     commands.add_parser("figures", help="render report figures for --dataset")
     commands.add_parser("report", help="regenerate reports/tables.md from every results file")
@@ -207,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--workers", type=int, default=4)
     r.add_argument("--probes", type=int, default=200)
     r.add_argument("--duration", type=float, default=0)
+    r.add_argument("--repeats", type=int, default=3)
     r.add_argument("--label")
     args = cli.parse_args(argv)
     run_stages = [prepare, embed, analyse, figures]

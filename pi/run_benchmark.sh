@@ -8,7 +8,7 @@ duration="${2:-300}"
 cd "$(dirname "$0")/.."
 
 echo "throttled before: $(vcgencmd get_throttled 2>/dev/null || echo n/a)"
-edgeauth download-models --state .edgeauth-study
+edgeauth --state .edgeauth-study download-models
 edgeauth-study prepare                      # LFW, ~180 MB on first run
 edgeauth-study benchmark --label "$label" --probes 200 --duration "$duration"
 edgeauth-study figures                      # tradeoff_<label>.png and thermal_<label>.png

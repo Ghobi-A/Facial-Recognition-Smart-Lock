@@ -16,13 +16,20 @@ are calibrated on one identity-disjoint half and tested on the other. False acce
 measured on dense sets of 1.9-7.6 million stranger pairs per half, so FAR targets down to 0.01% can be
 resolved. Uncertainty comes from a person-level bootstrap.
 
-At a fixed 0.1% false accept rate, the legacy model locks the owner out **8.7%** of the time on
-LFW, against **1.5%** for SFace. More seriously, the same global threshold lets in **6.0%** of
-same-ethnicity Asian strangers and **2.9%** of Black strangers, against **0.04%** for White
-strangers: a 67-140× disparity. SFace reduces the worst ethnicity disparity to about 4× and
-the sex disparity to about 2×. Both remaining gaps replicate on CelebA. Neither model copes
-with 90° profiles, and INT8 quantisation saves 74% of model size but no latency on x86, at a
-small accuracy cost on hard captures.
+At a fixed 0.1% false accept rate on LFW, the 2022 pipeline locks the owner out **8.7%** of the
+time, against **1.5%** for SFace. That gap is almost all matcher error, not detection failure.
+The same global threshold lets the 2022 pipeline accept **6.0%** of same-ethnicity Asian
+strangers and **2.9%** of Black strangers, against **0.04%** for White strangers. Those are
+ratios of 139× (95% CI 101–186) and 66× (44–95), using ethnicity labels *estimated* by an
+attribute classifier. SFace's worst ethnicity ratio is 3.9× (2.5–5.7). It also shows a sex gap:
+women are falsely accepted 2.2× (1.9–2.5) and falsely rejected 2.5× (1.1–4.8) as often as men,
+and both effects replicate on CelebA with annotated labels. Profile faces defeat both models.
+INT8 saves 74% of model size but no latency on x86.
+
+Two threats bound these conclusions (§6). First, SFace's training data is undocumented and may
+include the celebrities in these benchmarks, while dlib's excluded LFW identities. Second, the
+comparison is between whole pipelines, so detector and embedder effects are mixed; §4.7
+separates them.
 
 ## 1. Introduction
 
@@ -46,7 +53,7 @@ conditions, and cost on edge hardware.
 * **Balanced benchmarks.** RFW (Wang et al., 2019) and BFW (Robinson et al., 2020) were built to
   measure these gaps. They need access requests; loaders are included (§7) for when access is
   granted.
-* **Models.** dlib's ResNet face embedding (King, 2009; model released 2017) reports 99.38% on LFW and is the
+* **Models.** dlib's ResNet face embedding (King, 2009; model released 2017) reports 99.38% on LFW and is the <!-- claim-check: skip (external citation) -->
   backbone of the popular `face_recognition` library used by the 2022 lock. SFace (Zhong et
   al., 2021) is a sigmoid-constrained hypersphere-loss model distributed in OpenCV's model zoo
   with an INT8 variant for edge devices.
@@ -150,23 +157,30 @@ sits between dlib's 1% and 0.1% fixed-FAR points. The full set of operating poin
 | Female | 1,054 | 0.11% (0.07–0.16) | **0.25%** (0.22–0.28) | **0.31%** (0.27–0.36) |
 | Male | 3,217 | 0.15% (0.12–0.19) | 0.11% (0.11–0.13) | 0.11% (0.10–0.12) |
 
-This is the study's main finding. With one threshold for everyone, the legacy model's false
-accepts are concentrated on Asian (140× the White rate) and Black (67×) households. A threshold
-set to let in one stranger in a thousand on average lets in about **one Asian stranger in
-seventeen**. The average hides this because LFW is 80% White: dlib is actually *stricter* than
-SFace on White strangers. SFace shrinks the worst ethnicity ratio to 3.9× (Black/White) and
-puts every group within 0.5%.
+This is the study's main finding. With one threshold for everyone, the 2022 pipeline's false
+accepts fall disproportionately on strangers estimated as Asian (**139×** the White rate, 95% CI
+101–186) and Black (**66×**, 44–95). A threshold set to let in one stranger in a thousand *on
+average* lets in about **one Asian stranger in seventeen**. The average hides this because LFW
+is 80% White: dlib is actually *stricter* than SFace on White strangers. SFace's worst
+ethnicity ratio is **3.9×** (Black/White, 2.5–5.7), and every group stays within 0.5%.
 
-The **sex differential** points the other way. dlib shows no excess for women, while SFace falsely accepts
-same-sex strangers about **2.2× more often for women**, with non-overlapping intervals. It also
-**rejects women about 2.5× more often** (FRR 2.79% vs 1.14%):
+This is also the study's most robust result. dlib's training data deliberately excluded LFW
+identities, so it can't be explained by contamination, and its intervals are far from 1. It
+still rests on *estimated* ethnicity labels on a single dataset. "Asian" and "Black" here mean
+"classified as such by a 2009 attribute model", and the groups contain 415 and 266 people.
+
+The **sex differential** points the other way. dlib shows no excess for women (FAR ratio 0.7×,
+0.5–1.1). SFace falsely accepts same-sex female strangers **2.2× as often** as male ones
+(1.9–2.5), and **rejects women 2.5× as often** (FRR 2.79% vs 1.14%; ratio CI 1.1–4.8). The INT8
+model's FRR ratio (2.0×, 0.9–3.7) is not significant on LFW alone:
 
 ![FRR by subgroup at FAR 0.1%](figures/subgroups_frr_far1e-3.png)
 
-**Replication.** The SFace sex gap appears on CelebA, which uses *annotated* sex labels rather
-than classifier estimates: FRR 13.0% vs 6.8% (1.9×) and FAR 0.19% vs 0.11% (1.8×), both with
-non-overlapping intervals ([`tables.md`](tables.md#celeba)). dlib again shows no sex gap (1.1× FRR, 1.0× FAR). The
-ethnicity finding can't be replicated without RFW or BFW (§6).
+**Replication.** The SFace sex gap reappears on CelebA, which uses *annotated* sex labels rather
+than classifier estimates: FRR 13.0% vs 6.8% (**1.91×**, 1.42–2.61) and FAR 0.19% vs 0.11%
+(**1.76×**, 1.37–2.23) ([`tables.md`](tables.md#celeba)). INT8 shows the same pattern (FRR
+1.72×, 1.31–2.22). dlib again shows no sex gap (FRR 1.13×, 0.95–1.35). The ethnicity finding
+can't be replicated without RFW or BFW (§6).
 
 ### 4.4 Capture conditions and pose
 
@@ -178,15 +192,18 @@ ethnicity finding can't be replicated without RFW or BFW (§6).
 
 | FRR @ FAR 0.1% | Frontal (CFP-FF) | Profile (CFP-FP) |
 |---|---|---|
-| dlib (2022) | 7.74% | **86.46%** (detector misses 25% of faces) |
+| dlib (2022) | 7.74% | **86.46%** (70.34 points of it are detector failures) |
 | SFace FP32 | 2.06% | **26.80%** |
 | SFace INT8 | 2.74% | 31.06% |
 
 ![DET curves, CFP-FP](figures/cfp-fp_det_curves.png)
 
-The 2022 detector can't find most profile faces, so dlib performs at chance on CFP-FP (EER
-49.6%). SFace still works, but a door camera should be mounted to see residents roughly
-head-on.
+The 2022 HOG detector misses most profile faces, so the 2022 pipeline performs at chance on
+CFP-FP (EER 49.6%). Even on the 1,032 genuine pairs that every model detected (§4.7), dlib's
+FRR is 54.26% against SFace's 11.43%, so its matcher fails on profiles too. That common
+population is biased towards the easier profiles HOG can find, which is why SFace's rate there
+is lower than its attempt-level 26.80%. A door camera should be mounted to see residents
+roughly head-on.
 
 ### 4.5 Edge cost
 
@@ -194,20 +211,24 @@ head-on.
 
 | x86 (1 thread) | p50 latency | p95 | Throughput | Model size | Peak RSS | Sustained drift (60 s) |
 |---|---|---|---|---|---|---|
-| dlib (2022) | 136 ms | 318 ms | 6.2 /s | 31.6 MB | 182 MB | −1.2% |
-| SFace FP32 | **43 ms** | 51 ms | **22.6 /s** | 38.9 MB | 179 MB | −2.4% |
-| SFace INT8 | 46 ms | 54 ms | 21.5 /s | **10.1 MB** | 179 MB | −0.8% |
+| dlib (2022) | 145 ms | 193 ms | 6.6 /s | 31.6 MB | 182 MB | +1.3% |
+| SFace FP32 | **42.5 ms** | 52 ms | **22.9 /s** | 38.9 MB | 180 MB | +3.6% |
+| SFace INT8 | 44.8 ms | 66 ms | 20.8 /s | **10.1 MB** | 180 MB | +0.8% |
 
-*Decode, detect, align and embed per probe; 200 LFW probes after 10 warm-up runs, then 60 s of
-continuous load per model; Intel Xeon @ 2.1 GHz development container.*
+*Per probe: JPEG decode, detect, align and embed (model load excluded). 200 LFW probes after 10
+warm-up runs, each repeated 3 times in a fresh process (medians shown), then 60 s of continuous
+load per model. OpenCV and the BLAS/OpenMP pools are pinned to 1 thread. Shared Intel Xeon
+@ 2.1 GHz cloud vCPU, **not target hardware**: temperature, power and throttling were
+unavailable and are recorded as such. dlib's p95 ranged 157–400 ms across repeats, a sign of
+noisy neighbours.*
 
 > **Raspberry Pi results pending.** This container isn't a Pi and has no temperature sensor.
 > `bash pi/run_benchmark.sh pi5` measures latency, memory, board power, SoC temperature and
 > throttling under a 5-minute sustained load on the device (see [`pi/README.md`](../pi/README.md)).
 > Its results slot into this section and `figures/tradeoff_pi5.png` / `thermal_pi5.png`.
 
-On x86, SFace is 3× faster than the legacy model and more accurate, so upgrading costs
-nothing. INT8 cuts model size by 74% but isn't faster on this CPU. It costs 0.2-1 points of FRR
+On x86, SFace is 3.4× faster than the 2022 pipeline and more accurate, so upgrading costs
+nothing. INT8 cuts model size by 74% but is about 5% *slower* on this CPU. It costs 0.2-1 points of FRR
 at strict FARs, and about 4 points on profiles. Whether ARM's integer kernels change that is the
 open question for the Pi run.
 
@@ -218,10 +239,49 @@ Person-level intervals for FRR are **1.12-1.27× wider** than pair-level ones on
 minority groups, where a few people contribute many pairs. Pair-level intervals would have
 overstated the precision of exactly the comparisons that matter most.
 
+### 4.7 Audit: detection failures, a common population, and rare-event precision
+
+**Detection vs recognition.** Attempt-level FRR mixes detector failures (no face found) with
+matcher rejections. On LFW at FAR 0.1%, dlib's 8.67% FRR breaks down as 0.63% failure to acquire
+plus 8.03% recognition error, so its gap to SFace is a *matcher* gap. On CFP-FP the opposite
+holds: 70.34 of dlib's 86.46 points are detector failures.
+
+**Common population.** Restricting every model to the pairs that all three models acquired
+(2,981 of LFW's 3,000 genuine pairs) leaves the conclusions intact:
+
+| LFW, common population | FRR @ FAR 0.1% | EER |
+|---|---|---|
+| dlib (2022) | 8.08% (6.96–9.25) | 0.94% |
+| SFace FP32 | 1.34% (0.90–1.83) | 0.64% |
+| SFace INT8 | 1.54% (1.04–2.09) | 0.81% |
+
+dlib's EER falls from 1.37% to 0.94% once its detector failures are removed. On EER alone, the
+2022 *embedding* is closer to SFace than the headline suggests. The difference that matters
+for a door lies at strict FARs, where the gap survives in full.
+
+**Rare-event precision.** Dense sets resolve small FARs, but people repeat across pairs. At FAR
+0.01%, dlib's 1,473 false-accept image pairs come from 854 person pairs, and the top ten
+account for 11.3%. The bootstrap's effective sample size corresponds to about 18 independent
+false-accept events for dlib, against about 225 for SFace. So 0.01% is the limit of what LFW can
+support. FAR 0.1% (about 79 effective events for dlib) is the primary operating point for that
+reason.
+
+**Threshold uncertainty.** The intervals above hold each half's threshold fixed. Re-selecting
+the FAR-0.1% threshold inside every resample widens dlib's FRR interval **1.26×**, and leaves
+SFace's unchanged (0.95×). The conditional intervals are therefore slightly optimistic for
+dlib, and no conclusion changes.
+
+**Label noise.** Inspecting the highest-scoring "stranger" pairs found six LFW identity aliases
+(the same person filed under two names, such as Cristina Fernández / Cristina Kirchner). They
+contribute 7 of about 1,480 false accepts at FAR 0.01%, under 0.5%, so they don't affect the
+results.
+
 ## 5. Discussion and deployment recommendation
 
-1. **Use SFace, calibrated at a fixed FAR (0.1%) or with the 10:1 cost policy.** It dominates
-   the 2022 model on every dataset and costs less to run.
+1. **Use SFace, calibrated at a fixed FAR (0.1%) or with the 10:1 cost policy.** It beats the
+   2022 pipeline on every dataset here and costs less to run. These are all celebrity
+   benchmarks it may have seen in training, so re-validate on consented captures from the
+   target camera.
 2. **Don't trust a single global threshold to be fair.** The legacy model's 0.1% average FAR
    concealed a 6% FAR for Asian strangers. For any deployment, report FAR by group at the
    chosen threshold, as NIST FRVT does.
@@ -232,7 +292,21 @@ overstated the precision of exactly the comparisons that matter most.
    already does). Pose and blur cause more errors than any model choice.
 5. **Pick FP32 unless storage forces INT8**, pending the Pi benchmark.
 
-## 6. Limitations
+## 6. Limitations and threats to validity
+
+* **Training contamination (unverifiable).** OpenCV's SFace model card doesn't state its
+  training set. The SFace paper trains on CASIA-WebFace and MS1M, celebrity datasets likely to
+  contain people from LFW, CFP and CelebA. dlib's training *excluded LFW identities* but used
+  FaceScrub and VGG Face, which may overlap CFP and CelebA. SFace's advantage on these
+  celebrity benchmarks may therefore be inflated, and how much can't be measured without
+  non-celebrity data. The dlib ethnicity disparity on LFW is not exposed to this threat.
+* **Pipelines, not embeddings.** Each model is compared with its own detector (HOG vs YuNet).
+  §4.7 separates the two for FRR. A detector-swapped ablation was deliberately left out of
+  scope.
+* **Non-equivalent populations across datasets.** LFW uses its official pairs. CFP drops
+  impostor pairs that straddle the re-assigned halves, and CelebA's pairs are generated (up to
+  three genuine pairs per person). Compare datasets by *within-dataset* effects (model
+  ranking, direction of a gap), not absolute rates.
 
 * **No balanced ethnicity benchmark yet.** The ethnicity result rests on LFW alone, with
   *estimated* labels from 2009-era attribute classifiers and a coarse four-way split. RFW and
@@ -274,16 +348,8 @@ dataset and model when installed. No face images are committed; figures show agg
 * Wang, M. et al. (2019). *Racial Faces in-the-Wild.* ICCV (RFW).
 * Zhong, Y. et al. (2021). *SFace: Sigmoid-Constrained Hypersphere Loss for Robust Face Recognition.* IEEE TIP.
 
-## Appendix: CV bullets
+## Appendix
 
-* **EdgeAuth: face verification fairness and edge benchmarking.** Evaluated the 2022 dlib
-  matcher against SFace FP32/INT8 on four public benchmarks (5,781 people, 22,396 pairs) with
-  identity-disjoint cross-calibration, dense stranger sets (7M+ pairs) and person-level
-  bootstrap intervals.
-* Showed that at a fixed 0.1% false accept rate, the legacy model accepted 6.0% of
-  same-ethnicity Asian strangers against 0.04% of White strangers (140×). The modern model cut
-  owner lock-outs from 8.7% to 1.5% and the worst disparity to 4×, with a sex gap replicated on
-  CelebA.
-* Built a reproducible pipeline (one command per dataset, checksummed downloads, MLflow
-  tracking, model card), plus a Raspberry Pi benchmark for latency, memory, power and thermal
-  throttling under sustained load.
+CV bullets, interview preparation and a summary of contributions are in
+[`portfolio_summary.md`](portfolio_summary.md). The audit behind this version of the report
+is in [`audit/AUDIT.md`](audit/AUDIT.md).

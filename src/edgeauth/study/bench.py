@@ -42,8 +42,26 @@ def device() -> dict:
     return info
 
 
+THREAD_ENV = {"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1", "MKL_NUM_THREADS": "1"}
+
+
+def measurement_sources() -> dict[str, str]:
+    """Where each hardware measurement comes from on this machine, or that it is unavailable."""
+    has_vcgencmd = shutil.which("vcgencmd") is not None
+    zone = Path("/sys/class/thermal/thermal_zone0/temp").exists()
+    return {
+        "temperature": "thermal_zone" if zone else ("vcgencmd" if has_vcgencmd else "unavailable"),
+        "power": "pmic_rails_sum" if pi5_power_watts() is not None else "unavailable",
+        "throttle": "vcgencmd" if has_vcgencmd else "unavailable",
+    }
+
+
 def pi5_power_watts() -> float | None:
-    """Total board power from the Pi 5 PMIC (sum of rail V*I); None elsewhere."""
+    """Sum of V*I over the Pi 5 PMIC rails; None elsewhere.
+
+    This approximates SoC and memory power. It is not wall power: it excludes USB peripherals
+    and supply losses, so it is reported as ``pmic_rails_sum``, not as board power.
+    """
     if not shutil.which("vcgencmd"):
         return None
     try:
@@ -195,20 +213,75 @@ def model_bytes(model: str, models_dir: Path) -> int:
     ).stat().st_size
 
 
+def _run_once(context, model, images, models_dir, warmup, duration) -> dict:
+    queue = context.Queue()
+    process = context.Process(
+        target=_measure,
+        args=(model, [str(p) for p in images], str(models_dir), warmup, duration, queue),
+    )
+    process.start()
+    result = queue.get()
+    process.join()
+    return result
+
+
 def benchmark(
-    images: list[Path], models_dir: Path, models: list[str], warmup: int = 10, duration: float = 0
+    images: list[Path],
+    models_dir: Path,
+    models: list[str],
+    warmup: int = 10,
+    duration: float = 0,
+    repeats: int = 3,
 ) -> dict:
+    """Latency/memory per model: ``repeats`` fresh-process runs, then one sustained run.
+
+    Latency is reported as the median over repeats of each run's p50/p95, with the spread,
+    so a noisy neighbour on shared hardware shows up instead of silently skewing one number.
+    """
+    import os
+
     context = mp.get_context("spawn")
-    results = {"device": device(), "warmup": warmup, "sustained_s": duration, "models": {}}
-    for model in models:
-        queue = context.Queue()
-        process = context.Process(
-            target=_measure,
-            args=(model, [str(p) for p in images], str(models_dir), warmup, duration, queue),
-        )
-        process.start()
-        result = queue.get()
-        process.join()
-        result["model_bytes"] = model_bytes(model, models_dir)
-        results["models"][model] = result
+    previous = {key: os.environ.get(key) for key in THREAD_ENV}
+    os.environ.update(THREAD_ENV)  # inherited by the spawned children before dlib loads
+    device_info = device()
+    on_pi = "raspberry pi" in device_info.get("board", "").lower()
+    results = {
+        "device": device_info,
+        "measured_on_target_hardware": on_pi,
+        "measurement_sources": measurement_sources(),
+        "threads": {"opencv": 1, **THREAD_ENV},
+        "boundary": "per probe: JPEG decode + detect + align + embed; model load excluded",
+        "warmup": warmup,
+        "repeats": repeats,
+        "sustained_s": duration,
+        "models": {},
+    }
+    try:
+        for model in models:
+            runs = [
+                _run_once(context, model, images, models_dir, warmup, 0) for _ in range(repeats)
+            ]
+            summary = {}
+            for key in ("latency_ms_p50", "latency_ms_p95", "throughput_fps", "peak_rss_mb"):
+                values = np.array([run[key] for run in runs])
+                summary[key] = float(np.median(values))
+                summary[f"{key}_repeats"] = values.tolist()
+            summary["probes"] = runs[0]["probes"]
+            summary["power_w_idle"] = runs[0]["power_w_idle"]
+            summary["power_w_load"] = runs[0]["power_w_load"]
+            summary["temp_c_start"] = runs[0]["temp_c_start"]
+            if duration > 0:
+                summary["sustained"] = _run_once(
+                    context, model, images, models_dir, warmup, duration
+                )["sustained"]
+            else:
+                summary["sustained"] = None
+            summary["model_bytes"] = model_bytes(model, models_dir)
+            results["models"][model] = summary
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
     return results

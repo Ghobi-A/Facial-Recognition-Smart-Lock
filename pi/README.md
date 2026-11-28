@@ -1,52 +1,76 @@
 # Raspberry Pi: benchmark and live demo
 
-The study's headline numbers are only persuasive if they come from the hardware. This folder
-is everything needed to reproduce them on a Pi (tested target: Raspberry Pi 4/5, 64-bit
-Raspberry Pi OS Bookworm).
+The study's edge numbers come from an x86 cloud vCPU until this benchmark runs on a real Pi.
+Nothing in the report claims Pi performance until `reports/results/benchmark_pi*.json`
+exists. These steps produce it.
 
-## 1. Set up
+**Target:** Raspberry Pi 5 (power and thermal sensors available), or a Pi 4 (power must be
+measured externally). 64-bit Raspberry Pi OS (Bookworm or later), 4 GB+ RAM, about 2 GB of free
+disk.
 
-```bash
-sudo apt install -y python3-venv python3-dev cmake libopenblas-dev
-python3 -m venv ~/edgeauth-venv && . ~/edgeauth-venv/bin/activate
-git clone https://github.com/Ghobi-A/Facial-Recognition-Smart-Lock && cd Facial-Recognition-Smart-Lock
-pip install -e '.[study]'
-pip install -e '.[legacy]'   # optional: builds dlib from source, ~30-60 min on a Pi
-```
+## Run the benchmark
 
-## 2. Benchmark
+1. **Prepare the device.**
+   * Use the official power supply.
+   * Note whether a heatsink, fan or case is fitted; it changes the thermal result.
+   * Close other programs, then check the Pi isn't already throttled:
+     ```bash
+     vcgencmd get_throttled   # expect throttled=0x0
+     ```
+2. **Install system packages.**
+   ```bash
+   sudo apt update && sudo apt install -y python3-venv python3-dev cmake build-essential libopenblas-dev git
+   ```
+3. **Clone the repository and install the study.**
+   ```bash
+   git clone https://github.com/Ghobi-A/Facial-Recognition-Smart-Lock
+   cd Facial-Recognition-Smart-Lock
+   python3 -m venv .venv && . .venv/bin/activate
+   pip install -e '.[study]'
+   ```
+4. **Optional: install the 2022 dlib baseline.** This compiles dlib, which takes 30–60 minutes
+   on a Pi. Skip it and the benchmark measures the two SFace models only.
+   ```bash
+   pip install -e '.[legacy]'
+   ```
+5. **Run the benchmark** (label `pi5`, a 300-second sustained run per model):
+   ```bash
+   bash pi/run_benchmark.sh pi5 300
+   ```
+   On the first run it downloads LFW (about 180 MB) and the model weights (about 61 MB), all
+   checksum-verified. The whole run takes about 25 minutes with dlib, 15 without.
+6. **Check the run.** The script prints `throttled after:`.
+   * `0x0` means the run was never throttled or under-volted.
+   * Anything else means it was. Keep the result, and say so in the write-up.
+7. **Pi 4 only:** read power from a USB-C meter at idle and under load, then add
+   `"power_w_idle"`, `"power_w_load"` and `"power_meter": "<model>"` to each model in the
+   JSON by hand. A Pi 5 records these itself.
+8. **Commit these three files, and nothing else:**
+   ```bash
+   git add reports/results/benchmark_pi5.json reports/figures/tradeoff_pi5.png reports/figures/thermal_pi5.png
+   git commit -m "Add Raspberry Pi 5 benchmark"
+   ```
+   Then let me know. Section 4.5 of the report, the README and the model card are updated from
+   that file.
 
-```bash
-bash pi/run_benchmark.sh pi5        # or pi4; the label names the results file
-bash pi/run_benchmark.sh pi5 600    # optional: a 10-minute sustained run per model
-```
+## What the benchmark measures
 
-The script downloads LFW (~180 MB) if needed. It then times 200 verification probes per
-model, each model in a fresh process, and runs each model flat out for 5 minutes. During the
-sustained run it records throughput, SoC temperature and board power every second, along
-with the Pi's throttle flags. It writes:
+| Field | Meaning |
+|---|---|
+| `latency_ms_p50` / `p95` | median over 3 fresh-process repeats of each run's per-probe p50/p95 (JPEG decode → detect → align → embed; model load excluded) |
+| `throughput_fps`, `peak_rss_mb`, `model_bytes` | probes per second, peak process memory, weights on disk |
+| `sustained` | per-second throughput, SoC temperature and PMIC power over the sustained run, first- vs last-minute drift, peak temperature, throttle bitmask |
+| `measurement_sources` | where each hardware reading came from (`thermal_zone`, `vcgencmd`, `pmic_rails_sum`) or `unavailable` |
+| `measured_on_target_hardware` | `true` only when `/proc/device-tree/model` reports a Raspberry Pi |
 
-* `reports/results/benchmark_pi5.json`: latency p50/p95, throughput, peak memory, model size,
-  power, the per-second sustained series, throughput drift (first vs last minute), peak
-  temperature and the throttle bitmask;
-* `reports/figures/tradeoff_pi5.png`: accuracy against latency and model size;
-* `reports/figures/thermal_pi5.png`: throughput and temperature over the sustained run.
+* OpenCV and the BLAS/OpenMP pools are pinned to **one thread**, so models are compared
+  per core.
+* **Power on a Pi 5** is the sum of V×I over the PMIC rails (`vcgencmd pmic_read_adc`). That
+  approximates SoC and memory power, not wall power, and is labelled `pmic_rails_sum`.
+* **Accuracy doesn't need re-running on the Pi.** The embeddings are deterministic, so accuracy
+  comes from the full analysis on any machine.
 
-Accuracy doesn't need re-running on the Pi. Embeddings are deterministic, so accuracy comes
-from the full LFW run on any machine.
-
-**Power:** a Pi 5 reports board power from its PMIC (`vcgencmd pmic_read_adc`). A Pi 4 has no
-on-board sensor, so its power fields come back `null`. Record power with a USB-C meter instead
-and add it to the JSON by hand, noting the meter you used.
-
-**Fair comparison:**
-* Close other programs and use the official power supply.
-* Note whether a heatsink or fan is fitted. Thermal throttling is exactly what the sustained
-  run is designed to expose, so report it either way.
-* A throttle value other than `0x0` means the run hit under-voltage or thermal limits. Keep
-  the result, and say so in the write-up.
-
-## 3. Live demo (optional)
+## Live demo (optional)
 
 ```bash
 edgeauth init
@@ -54,9 +78,11 @@ edgeauth enrol alice a1.jpg a2.jpg a3.jpg          # three consented captures
 python pi/door_demo.py alice --policy policy.json  # policy from `edgeauth evaluate --policy-out`
 ```
 
-Wire the relay or lock driver to GPIO 23 (BCM) through a transistor or relay board; never
-drive a lock coil from a GPIO pin directly. Without `RPi.GPIO` the relay is simulated.
+* Wire the relay or lock driver to GPIO 23 (BCM) through a transistor or relay board. Never
+  drive a lock coil from a GPIO pin directly.
+* Without `RPi.GPIO` installed, the relay is simulated.
+* The demo needs three consecutive accepted frames before opening, and always releases the
+  relay on exit.
 
-The demo requires three consecutive accepted frames and always releases the relay on exit.
-It is a demonstration of the pipeline, not a secure lock: see the security notes in the
-main README.
+It demonstrates the pipeline. It is **not a secure lock**: see the security notes in the main
+README.

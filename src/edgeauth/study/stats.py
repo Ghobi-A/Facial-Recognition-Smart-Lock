@@ -151,12 +151,57 @@ def pair_weights(draws: np.ndarray, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return weights
 
 
-def _interval(point: float, estimates: np.ndarray) -> tuple:
-    estimates = estimates[np.isfinite(estimates)]
-    if len(estimates) == 0:
-        return (point, None, None)
-    low, high = np.percentile(estimates, CONFIDENCE)
-    return (point, float(low), float(high))
+class Rate(tuple):
+    """(point, low, high) that also carries its per-resample estimates (``.samples``).
+
+    Serialises to JSON like a plain tuple; the samples let ratios and effective sample sizes be
+    computed from the *same* person resamples as the rates themselves.
+    """
+
+    samples: np.ndarray | None
+
+    def __new__(cls, values, samples: np.ndarray | None = None):
+        rate = super().__new__(cls, values)
+        rate.samples = samples
+        return rate
+
+
+def _interval(point: float, estimates: np.ndarray) -> Rate:
+    finite = estimates[np.isfinite(estimates)]
+    if len(finite) == 0:
+        return Rate((point, None, None), estimates)
+    low, high = np.percentile(finite, CONFIDENCE)
+    return Rate((point, float(low), float(high)), estimates)
+
+
+def ratio_ci(numerator: Rate, denominator: Rate) -> tuple:
+    """Ratio of two rates with a 95% interval from paired resamples (same person draws)."""
+    if (
+        numerator is None
+        or denominator is None
+        or numerator[0] is None
+        or not denominator[0]
+        or numerator.samples is None
+        or denominator.samples is None
+    ):
+        return (None, None, None)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratios = numerator.samples / denominator.samples
+    ratios = ratios[np.isfinite(ratios)]
+    if len(ratios) == 0:
+        return (numerator[0] / denominator[0], None, None)
+    low, high = np.percentile(ratios, CONFIDENCE)
+    return (float(numerator[0] / denominator[0]), float(low), float(high))
+
+
+def effective_sample_size(rate: Rate) -> float | None:
+    """n such that a binomial rate with the bootstrap's variance would have n trials."""
+    if rate is None or rate[0] is None or rate.samples is None:
+        return None
+    finite = rate.samples[np.isfinite(rate.samples)]
+    variance = float(np.var(finite)) if len(finite) > 1 else 0.0
+    p = rate[0]
+    return float(p * (1 - p) / variance) if variance > 0 else None
 
 
 def person_bootstrap(

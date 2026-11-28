@@ -35,3 +35,4 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["data: needs the local .edgeauth-study cache (skipped when absent)"]

@@ -21,6 +21,16 @@ def pct(cell, digits: int = 2, ci: bool = True) -> str:
     return text
 
 
+def times(cell) -> str:
+    """Format a (ratio, low, high) cell as '3.9× (2.5–5.7)'."""
+    if not cell or cell[0] is None:
+        return "–"
+    text = f"{cell[0]:.1f}×"
+    if len(cell) > 2 and cell[1] is not None:
+        text += f" ({cell[1]:.1f}–{cell[2]:.1f})"
+    return text
+
+
 def ratio(a, b) -> str:
     if not a or not b or a[0] is None or b[0] in (None, 0):
         return "–"
@@ -75,17 +85,96 @@ def subgroup_table(results: dict, policy: str, key: str, metric: str) -> str:
     first = results["models"][models[0]]["subgroups"].get(policy, {}).get(key)
     if not first:
         return ""
+    reference = {"sex": "male", "ethnicity": "white"}.get(key)
     rows = []
     for value, cell in first.items():
         label = f"{value} ({cell['people']:,} people)" if "people" in cell else value
-        rows.append(
-            [label]
-            + [
-                pct(results["models"][m]["subgroups"][policy][key][value].get(metric), 3)
-                for m in models
+        row = [label]
+        for m in models:
+            current = results["models"][m]["subgroups"][policy][key][value]
+            text = pct(current.get(metric), 3)
+            ratio_cell = current.get(f"{metric}_ratio_vs_{reference}") if reference else None
+            if ratio_cell:
+                text += f"; {times(ratio_cell)} vs {reference}"
+            row.append(text)
+        rows.append(row)
+    return _table([key.replace("_", " ").title()] + [MODEL_NAMES[m] for m in models], rows)
+
+
+def audit_tables(results: dict) -> str:
+    models = list(results["models"])
+    decomposition, common, events, sensitivity = [], [], [], []
+    for m in models:
+        a = results["models"][m].get("audit")
+        if not a:
+            return ""
+        d = a["frr_decomposition"]["far_1e-03"]
+        decomposition.append(
+            [
+                MODEL_NAMES[m],
+                pct(results["models"][m]["operating_points"]["far_1e-03"]["frr"]),
+                pct(d["frr_failure_to_acquire"]),
+                pct(d["frr_recognition"]),
             ]
         )
-    return _table([key.replace("_", " ").title()] + [MODEL_NAMES[m] for m in models], rows)
+        common.append(
+            [
+                MODEL_NAMES[m],
+                pct(a["common_acquired"]["far_1e-03"]),
+                pct((a["common_acquired"]["eer"],), ci=False),
+                pct(results["models"][m]["eer"], ci=False),
+            ]
+        )
+        for policy, c in a["concentration"].items():
+            events.append(
+                [
+                    MODEL_NAMES[m],
+                    policy,
+                    f"{int(c['false_accept_image_pairs']):,}",
+                    f"{c['people_in_false_accepts']:,}",
+                    f"{c['person_pairs_in_false_accepts']:,}",
+                    "–"
+                    if c.get("far_effective_events") is None
+                    else f"{c['far_effective_events']:,.0f}",
+                    f"{c['top10_person_pairs_share'] * 100:.1f}%",
+                ]
+            )
+        s = a["threshold_sensitivity"]
+        sensitivity.append(
+            [
+                MODEL_NAMES[m],
+                pct(s["frr_fixed_threshold"]),
+                pct(s["frr_recalibrated_ci"]),
+                f"{s['width_inflation']:.2f}×",
+            ]
+        )
+    return "\n\n".join(
+        [
+            "#### FRR at FAR 0.1%: detector failures vs matcher rejections (shares of attempts)",
+            _table(["Model", "FRR", "Failure to acquire", "Recognition"], decomposition),
+            f"#### Common-acquired population ({results.get('common_acquired_genuine_pairs', 0):,} "
+            "genuine pairs where every model detected both faces)",
+            _table(["Model", "FRR @ FAR 0.1%", "EER (common)", "EER (all attempts)"], common),
+            "#### False-accept concentration and effective events at fixed FAR",
+            _table(
+                [
+                    "Model",
+                    "Policy",
+                    "False-accept image pairs",
+                    "People involved",
+                    "Person pairs",
+                    "Effective independent events",
+                    "Top-10 person-pair share",
+                ],
+                events,
+            ),
+            "#### Threshold-calibration uncertainty (FAR 0.1%, threshold re-selected per resample)",
+            _table(
+                ["Model", "FRR, fixed threshold", "FRR, recalibrated", "CI width ratio"],
+                sensitivity,
+            ),
+        ]
+    )
 
 
 def cross_dataset(all_results: dict[str, dict]) -> str:
@@ -177,6 +266,9 @@ def render(results_dir: Path) -> str:
             operating_points(results),
             "",
         ]
+        audit = audit_tables(results)
+        if audit:
+            parts += ["### Audit diagnostics", "", audit, ""]
         if name == "lfw":
             parts += ["### Person-level vs pair-level intervals", "", ci_widening(results), ""]
         for policy, label in (("far_1e-03", "FAR fixed at 0.1%"), ("cost_10to1", "cost 10:1")):

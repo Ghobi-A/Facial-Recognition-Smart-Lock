@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import sparse
 
-from .stats import CONFIDENCE, threshold_at_far
+from .stats import _interval, threshold_at_far
 
 CHUNK = 1024
 
@@ -58,6 +58,16 @@ class Block:
             )
             scores[~keep] = np.nan  # not a stranger pair (or below the diagonal)
             yield start, scores
+
+    def impostor_pairs(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Every stranger pair's score with the *local* person index of each side."""
+        scores, left, right = [], [], []
+        for start, chunk in self.rows():
+            i, j = np.nonzero(~np.isnan(chunk))
+            scores.append(chunk[i, j])
+            left.append(self.person[i + start])
+            right.append(self.person[j])
+        return np.concatenate(scores), np.concatenate(left), np.concatenate(right)
 
     def impostor_scores(self) -> np.ndarray:
         parts = [scores[np.isfinite(scores) | np.isneginf(scores)] for _, scores in self.rows()]
@@ -136,6 +146,4 @@ def far_with_ci(
     point = float(total_accepted / total_attempts)
     with np.errstate(invalid="ignore", divide="ignore"):
         estimates = numerator / denominator
-    estimates = estimates[np.isfinite(estimates)]
-    low, high = np.percentile(estimates, CONFIDENCE)
-    return (point, float(low), float(high))
+    return _interval(point, estimates)
