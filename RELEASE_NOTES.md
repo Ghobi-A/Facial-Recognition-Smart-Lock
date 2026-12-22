@@ -1,8 +1,9 @@
 # EdgeAuth v1.0.0
 
-**Release status:** methodology, software and documentation are complete and audited. **The
-Raspberry Pi benchmark is pending.** All edge figures in this release come from an x86 cloud
-vCPU and are labelled as such. The project is feature-complete once
+**Release status:** methodology, software and documentation are complete and audited. **A
+clean Raspberry Pi benchmark is pending.** The edge figures in these notes come from an x86 cloud
+vCPU and are labelled as such. A Pi 3 pilot is included, but the board was under-volted and
+throttled. The project is feature-complete once
 `reports/results/benchmark_pi5.json` is added (see [pi/README.md](pi/README.md)).
 
 ## What EdgeAuth is
@@ -53,7 +54,7 @@ access-control system.
 * Each pipeline uses its own detector.
 * Dataset populations differ, so absolute rates aren't comparable across datasets.
 * No spoofing evaluation.
-* No Pi measurements yet.
+* The only Pi measurements are from a throttled Pi 3 pilot.
 
 Full details are in §6 of the report and in the audit.
 

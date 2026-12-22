@@ -64,7 +64,6 @@ def load_pool() -> tuple[list[float], dict]:
 def derived(results: dict) -> dict[str, float]:
     """Quantities computed from two results values; the key documents the formula."""
     lfw = results.get("lfw_verification", {}).get("models", {})
-    bench = next((v for k, v in results.items() if k.startswith("benchmark_")), {})
     out: dict[str, float] = {}
     if lfw:
         people = results["lfw_verification"]["people"]
@@ -80,16 +79,19 @@ def derived(results: dict) -> dict[str, float]:
         )
         sens = [m["audit"]["threshold_sensitivity"]["width_inflation"] for m in lfw.values()]
         out.update({f"sensitivity {i}": v for i, v in enumerate(sens)})
-    if bench:
-        models = bench["models"]
-        size = models["sface-int8"]["model_bytes"] / models["sface-fp32"]["model_bytes"]
-        out["INT8 size reduction"] = 1 - size
-        out["dlib/SFace latency"] = (
-            models["dlib-legacy"]["latency_ms_p50"] / models["sface-fp32"]["latency_ms_p50"]
+    for name, bench in results.items():
+        if not name.startswith("benchmark_"):
+            continue
+        label, models = name.removeprefix("benchmark_"), bench["models"]
+        fp32, int8 = models["sface-fp32"], models["sface-int8"]
+        out[f"{label}: INT8 size reduction"] = 1 - int8["model_bytes"] / fp32["model_bytes"]
+        out[f"{label}: |INT8/FP32 latency - 1|"] = abs(
+            int8["latency_ms_p50"] / fp32["latency_ms_p50"] - 1
         )
-        out["INT8/FP32 latency - 1"] = (
-            models["sface-int8"]["latency_ms_p50"] / models["sface-fp32"]["latency_ms_p50"] - 1
-        )
+        if "dlib-legacy" in models:  # optional on a Pi, see pi/README.md
+            out[f"{label}: dlib/SFace latency"] = (
+                models["dlib-legacy"]["latency_ms_p50"] / fp32["latency_ms_p50"]
+            )
     return out
 
 

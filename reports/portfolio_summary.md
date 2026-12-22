@@ -119,12 +119,12 @@ perfectly fair."
 
 9. **Would you ship INT8 on the Pi?**
    Not on current evidence. INT8 is 74% smaller, but it wasn't faster on x86. It costs a little
-   FRR, and about 4 points on profiles. The Pi benchmark will decide it: ARM integer kernels
-   may change the latency picture.
+   FRR, and about 4 points on profiles. A Pi 3 pilot had INT8 1.8% faster, but the board was
+   throttled, so a clean Pi benchmark still has to decide it.
 
 10. **What would you do next?**
-    Validate the ethnicity finding on RFW or BFW. Add a detector-swap ablation. Run the Pi
-    benchmark. Re-calibrate on consented captures from the actual door camera, because
+    Validate the ethnicity finding on RFW or BFW. Add a detector-swap ablation. Repeat the Pi
+    benchmark on a properly powered board. Re-calibrate on consented captures from the actual door camera, because
     celebrity web photos aren't a doorway.
 
 ## Key methodological decisions
