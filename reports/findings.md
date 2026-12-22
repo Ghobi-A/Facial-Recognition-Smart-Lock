@@ -222,15 +222,25 @@ load per model. OpenCV and the BLAS/OpenMP pools are pinned to 1 thread. Shared 
 unavailable and are recorded as such. dlib's p95 ranged 157–400 ms across repeats, a sign of
 noisy neighbours.*
 
-> **Raspberry Pi results pending.** This container isn't a Pi and has no temperature sensor.
-> `bash pi/run_benchmark.sh pi5` measures latency, memory, board power, SoC temperature and
-> throttling under a 5-minute sustained load on the device (see [`pi/README.md`](../pi/README.md)).
-> Its results slot into this section and `figures/tradeoff_pi5.png` / `thermal_pi5.png`.
+**Raspberry Pi 3 pilot (indicative only).** The same per-probe benchmark on a Raspberry Pi 3
+Model B Rev 1.2:
+
+| Pi 3 pilot (1 thread) | p50 latency | p95 | Throughput | Peak RSS |
+|---|---|---|---|---|
+| SFace FP32 | 1,035 ms | 1,039 ms | 0.97 /s | 261 MB |
+| SFace INT8 | 1,017 ms | 1,022 ms | 0.98 /s | 247 MB |
+
+> **This board was under-volted and throttled.** `vcgencmd get_throttled` read `0x50005` after
+> both 60 s sustained runs: under-voltage and throttling were active then, and had occurred since
+> boot. The SoC peaked at 47.8 °C, so the power supply is a likelier cause than heat. The timings
+> are not a fair measure of the hardware. Board power and the 2022 dlib pipeline were not
+> measured. A clean run needs `0x0` before and after (see [`pi/README.md`](../pi/README.md)).
+> [Raw results](results/benchmark_pi3-pilot.json) · [Sustained run](figures/thermal_pi3-pilot.png)
 
 On x86, SFace is 3.4× faster than the 2022 pipeline and more accurate, so upgrading costs
 nothing. INT8 cuts model size by 74% but is about 5% *slower* on this CPU. It costs 0.2-1 points of FRR
-at strict FARs, and about 4 points on profiles. Whether ARM's integer kernels change that is the
-open question for the Pi run.
+at strict FARs, and about 4 points on profiles. INT8 was 1.8% *faster* in the Pi 3
+pilot, which is too small a gap, on a throttled board, to show that ARM's integer kernels help.
 
 ### 4.6 How much does person-level resampling matter?
 
@@ -290,7 +300,7 @@ results.
    deployment should test this on its own enrolment captures.
 4. **Mount the camera for frontal capture** and reject blurred frames (the lab's quality gate
    already does). Pose and blur cause more errors than any model choice.
-5. **Pick FP32 unless storage forces INT8**, pending the Pi benchmark.
+5. **Pick FP32 unless storage forces INT8**, pending a clean Pi benchmark.
 
 ## 6. Limitations and threats to validity
 
@@ -319,7 +329,8 @@ results.
   the number of enrolled residents.
 * **No spoofing.** Presentation attacks are out of scope here. The lab's PAD screen needs a
   labelled attack dataset to evaluate (`edgeauth evaluate-pad`).
-* **Hardware.** Edge numbers are from an x86 container until the Pi run lands.
+* **Hardware.** Edge comparisons are from an x86 container. The only Pi data is a throttled Pi 3
+  pilot (§4.5).
 
 ## 7. Reproducibility
 

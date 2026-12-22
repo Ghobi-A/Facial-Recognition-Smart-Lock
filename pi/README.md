@@ -1,8 +1,8 @@
 # Raspberry Pi: benchmark and live demo
 
-The study's edge numbers come from an x86 cloud vCPU until this benchmark runs on a real Pi.
-Nothing in the report claims Pi performance until `reports/results/benchmark_pi*.json`
-exists. These steps produce it.
+The study's edge comparisons come from an x86 cloud vCPU. The only Pi result so far is a
+[Pi 3 pilot](../reports/results/benchmark_pi3-pilot.json) that ran under-volted and throttled
+(`0x50005`), so the report treats it as indicative only. These steps produce a clean one.
 
 **Target:** Raspberry Pi 5 (power and thermal sensors available), or a Pi 4 (power must be
 measured externally). 64-bit Raspberry Pi OS (Bookworm or later), 4 GB+ RAM, about 2 GB of free

@@ -125,8 +125,10 @@ profiles), and was not faster on x86.
   benchmarks (RFW, BFW) need an access request; their loaders are ready.
 * **Pipelines, not embeddings.** Each model uses its own detector. Detection failures are
   separated out in the report (§4.7), but a detector-swap ablation is out of scope.
-* **No Raspberry Pi measurements yet.** Edge numbers come from a shared x86 cloud vCPU. The
-  Pi benchmark script is ready ([pi/](pi/)), and no hardware result is claimed until it runs.
+* **No clean Raspberry Pi benchmark yet.** Edge comparisons come from a shared x86 cloud vCPU.
+  A [Pi 3 pilot](reports/results/benchmark_pi3-pilot.json) took about 1.0 s per probe for both
+  SFace models, but the board was under-volted and throttled, so treat that as indicative only
+  ([§4.5](reports/findings.md#45-edge-cost)). It needs repeating on a proper supply ([pi/](pi/)).
 * **Web photos, not a doorway; 1:1 only; no spoofing evaluation.** See [§6 of the
   report](reports/findings.md#6-limitations-and-threats-to-validity).
 
@@ -241,7 +243,7 @@ The dashboard opens with synthetic example scores. Load an evaluation, PAD or la
 
 The lab is for a trusted local operator evaluating an untrusted capture. A still-image PAD classifier can screen some presentations. Its output cannot establish trusted sensor capture or stop arbitrary camera-stream injection. The project does not connect to a lock or expose a remote verification endpoint. Physical entry or account authentication would require a trusted capture path, a possession factor such as a passkey, retry controls, a fallback and independent PAD and accuracy testing. See [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#biometrics) for the standard behind those deployment requirements.
 
-Accuracy, demographic performance and latency are measured in the [LFW study](reports/findings.md). PAD coverage and Raspberry Pi latency still need a labelled attack dataset and the target hardware.
+Accuracy, demographic performance and latency are measured in the [LFW study](reports/findings.md). PAD coverage still needs a labelled attack dataset, and Raspberry Pi latency needs a repeat run on a properly powered board.
 
 ## Model provenance
 
