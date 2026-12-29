@@ -5,7 +5,7 @@ This is a demonstration, not an access-control product. It fixes the 2022 design
   * 1:1 verification against a claimed subject (2022 unlocked for *any* detected face);
   * presentation screening and quality gates on every frame;
   * a calibrated threshold policy instead of the library default;
-  * N consecutive accepted frames before the relay fires, and a cooldown afterwards;
+  * N consecutive accepted frames before the relay fires, once, and then the demo ends;
   * the relay is always released on exit.
 
 Usage (after `edgeauth init`, `edgeauth enrol ...` and calibrating a policy):
@@ -65,6 +65,8 @@ def main() -> int:
     cli.add_argument("--open-seconds", type=float, default=5.0)
     cli.add_argument("--timeout", type=float, default=15.0, help="give up after this long")
     args = cli.parse_args()
+    if args.frames < 1:
+        cli.error("--frames must be at least 1")  # 0 would open for anyone
 
     models = args.state / "models"
     screen = Screen(
