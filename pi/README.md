@@ -60,7 +60,7 @@ disk.
 | `latency_ms_p50` / `p95` | median over 3 fresh-process repeats of each run's per-probe p50/p95 (JPEG decode → detect → align → embed; model load excluded) |
 | `throughput_fps`, `peak_rss_mb`, `model_bytes` | probes per second, peak process memory, weights on disk |
 | `sustained` | per-second throughput, SoC temperature and PMIC power over the sustained run, first- vs last-minute drift, peak temperature, throttle bitmask |
-| `measurement_sources` | where each hardware reading came from (`thermal_zone`, `vcgencmd`, `pmic_rails_sum`) or `unavailable` |
+| `measurement_sources` | where each hardware reading came from (`thermal_zone`, `vcgencmd`, `pmic_rails_sum`, `getrusage`) or `unavailable` |
 | `measured_on_target_hardware` | `true` only when `/proc/device-tree/model` reports a Raspberry Pi |
 
 * OpenCV and the BLAS/OpenMP pools are pinned to **one thread**, so models are compared

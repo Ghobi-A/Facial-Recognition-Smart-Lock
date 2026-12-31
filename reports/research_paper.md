@@ -224,16 +224,18 @@ roughly head-on.
 
 | x86 (1 thread) | p50 latency | p95 | Throughput | Model size | Peak RSS | Sustained drift (60 s) |
 |---|---|---|---|---|---|---|
-| dlib (2022) | 145 ms | 193 ms | 6.6 /s | 31.6 MB | 182 MB | +1.3% |
-| SFace FP32 | **42.5 ms** | 52 ms | **22.9 /s** | 38.9 MB | 180 MB | +3.6% |
-| SFace INT8 | 44.8 ms | 66 ms | 20.8 /s | **10.1 MB** | 180 MB | +0.8% |
+| dlib (2022) | 145 ms | 193 ms | 6.6 /s | 31.6 MB | 182 MB | +2.7% |
+| SFace FP32 | **42.5 ms** | 52 ms | **22.9 /s** | 38.9 MB | 180 MB | +4.0% |
+| SFace INT8 | 44.8 ms | 66 ms | 20.8 /s | **10.1 MB** | 180 MB | +1.2% |
 
 *Per probe: JPEG decode, detect, align and embed (model load excluded). 200 LFW probes after 10
 warm-up runs, each repeated 3 times in a fresh process (medians shown), then 60 s of continuous
 load per model. OpenCV and the BLAS/OpenMP pools are pinned to 1 thread. Shared Intel Xeon
 @ 2.1 GHz cloud vCPU, **not target hardware**: temperature, power and throttling were
 unavailable and are recorded as such. dlib's p95 ranged 157–400 ms across repeats, a sign of
-noisy neighbours.*
+noisy neighbours. Sustained drift compares throughput in the last and first fifth of the run.
+The benchmark script used here counted one probe too many in the first second, so the drift
+shown leaves that probe out; the raw files keep the original count.*
 
 **Raspberry Pi 3 pilot (indicative only).** The same per-probe benchmark on a Raspberry Pi 3
 Model B Rev 1.2:
@@ -249,6 +251,7 @@ Model B Rev 1.2:
 > are not a fair measure of the hardware. Board power and the 2022 dlib pipeline were not
 > measured. A clean run needs `0x0` before and after (see [`pi/README.md`](../pi/README.md)).
 > [Raw results](results/benchmark_pi3-pilot.json) · [Sustained run](figures/thermal_pi3-pilot.png)
+> (its first point is one probe too high, as explained above)
 
 On x86, SFace is 3.4× faster than the 2022 pipeline and more accurate, though this does not establish a hardware-independent improvement. INT8 cuts model size by 74% but is about 5% *slower* on this CPU. It costs 0.2-1 points of FRR
 at strict FARs, and about 4 points on profiles. INT8 was 1.8% *faster* in the Pi 3

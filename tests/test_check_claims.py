@@ -42,3 +42,20 @@ def test_derived_covers_every_benchmark_and_tolerates_missing_dlib(check_claims)
     assert derived["pi: |INT8/FP32 latency - 1|"] == pytest.approx(0.02)
     assert derived["pi: INT8 size reduction"] == pytest.approx(0.75)
     assert "pi: dlib/SFace latency" not in derived
+
+
+def test_sustained_drift_ignores_the_extra_first_second_probe_in_older_runs(check_claims):
+    def bench(fps):
+        entry = _model(1000.0, 40) | {
+            "sustained": {
+                "fps": fps,
+                "window_s": 1,
+                "fps_first_window": fps[0],
+                "fps_last_window": fps[-1],
+            }
+        }
+        return {"benchmark_pi": {"models": {"sface-fp32": entry, "sface-int8": entry}}}
+
+    key = "pi: sface-fp32 |sustained drift|"
+    assert check_claims.derived(bench([2, 1, 1, 1, 1]))[key] == pytest.approx(0)
+    assert check_claims.derived(bench([2.0, 1.9, 1.7, 1.6, 1.5]))[key] == pytest.approx(0.25)
