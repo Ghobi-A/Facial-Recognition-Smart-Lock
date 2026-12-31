@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import threading
 import time
+from concurrent.futures import ProcessPoolExecutor
+from importlib.util import find_spec
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +55,7 @@ def measurement_sources() -> dict[str, str]:
         "temperature": "thermal_zone" if zone else ("vcgencmd" if has_vcgencmd else "unavailable"),
         "power": "pmic_rails_sum" if pi5_power_watts() is not None else "unavailable",
         "throttle": "vcgencmd" if has_vcgencmd else "unavailable",
+        "memory": "getrusage" if find_spec("resource") else "unavailable",
     }
 
 
@@ -118,18 +121,21 @@ def throttle_flags() -> int | None:
 def sustained(run, paths: list[str], duration: float) -> dict:
     """Probe continuously for ``duration`` s; per-second throughput, temperature, power."""
     t, fps, temps, watts = [], [], [], []
-    started = time.perf_counter()
-    second, count, index = 1, 0, 0
-    while (elapsed := time.perf_counter() - started) < duration:
+    started = bucket = time.perf_counter()
+    count = index = 0
+    while time.perf_counter() - started < duration:
         run(Path(paths[index % len(paths)]))
         index += 1
         count += 1
-        if elapsed >= second:
-            t.append(second)
-            fps.append(count)  # probes completed during this one-second bucket
+        now = time.perf_counter()
+        if now - bucket >= 1:
+            t.append(round(now - started, 3))
+            # A bucket ends with a whole probe, so divide by the time it really took: a slow
+            # board needs more than a second per probe.
+            fps.append(count / (now - bucket))
             temps.append(soc_temperature())
             watts.append(pi5_power_watts())
-            second, count = second + 1, 0
+            bucket, count = time.perf_counter(), 0  # leaves out the sensor reads
     window = max(1, min(60, len(fps) // 5))
     first, last = float(np.mean(fps[:window])), float(np.mean(fps[-window:]))
     return {
@@ -146,16 +152,18 @@ def sustained(run, paths: list[str], duration: float) -> dict:
     }
 
 
-def _rss_mb() -> float:
-    import resource  # Unix only; the benchmark targets Linux (Pi) and macOS
+def _rss_mb() -> float | None:
+    """Peak memory of this process; None on Windows, which has no ``resource`` module."""
+    try:
+        import resource
+    except ImportError:
+        return None
 
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     return peak / (1024 * 1024) if platform.system() == "Darwin" else peak / 1024
 
 
-def _measure(
-    model: str, paths: list[str], models_dir: str, warmup: int, duration: float, queue
-) -> None:
+def _measure(model: str, paths: list[str], models_dir: str, warmup: int, duration: float) -> dict:
     import cv2
 
     cv2.setNumThreads(1)
@@ -173,7 +181,7 @@ def _measure(
 
     for path in paths[:warmup]:
         run(Path(path))
-    idle = pi5_power_watts()
+    idle, start_temperature = pi5_power_watts(), soc_temperature()
     sampler = PowerSampler()
     sampler.start()
     timings = []
@@ -184,19 +192,17 @@ def _measure(
     sampler.stopped.set()
     sampler.join()
     long_run = sustained(run, paths[warmup:], duration) if duration > 0 else None
-    queue.put(
-        {
-            "sustained": long_run,
-            "temp_c_start": soc_temperature(),
-            "probes": len(timings),
-            "latency_ms_p50": float(np.percentile(timings, 50)),
-            "latency_ms_p95": float(np.percentile(timings, 95)),
-            "throughput_fps": float(1000 / np.mean(timings)),
-            "peak_rss_mb": _rss_mb(),
-            "power_w_idle": idle,
-            "power_w_load": sampler.mean(),
-        }
-    )
+    return {
+        "sustained": long_run,
+        "temp_c_start": start_temperature,
+        "probes": len(timings),
+        "latency_ms_p50": float(np.percentile(timings, 50)),
+        "latency_ms_p95": float(np.percentile(timings, 95)),
+        "throughput_fps": float(1000 / np.mean(timings)),
+        "peak_rss_mb": _rss_mb(),
+        "power_w_idle": idle,
+        "power_w_load": sampler.mean(),
+    }
 
 
 def model_bytes(model: str, models_dir: Path) -> int:
@@ -213,16 +219,15 @@ def model_bytes(model: str, models_dir: Path) -> int:
     ).stat().st_size
 
 
-def _run_once(context, model, images, models_dir, warmup, duration) -> dict:
-    queue = context.Queue()
-    process = context.Process(
-        target=_measure,
-        args=(model, [str(p) for p in images], str(models_dir), warmup, duration, queue),
-    )
-    process.start()
-    result = queue.get()
-    process.join()
-    return result
+def _fresh_process(function, *args):
+    """Call ``function`` in a new process. Its error, or its death, is raised here."""
+    with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn")) as pool:
+        return pool.submit(function, *args).result()
+
+
+def _run_once(model, images, models_dir, warmup, duration) -> dict:
+    paths = [str(p) for p in images]
+    return _fresh_process(_measure, model, paths, str(models_dir), warmup, duration)
 
 
 def benchmark(
@@ -240,7 +245,6 @@ def benchmark(
     """
     import os
 
-    context = mp.get_context("spawn")
     previous = {key: os.environ.get(key) for key in THREAD_ENV}
     os.environ.update(THREAD_ENV)  # inherited by the spawned children before dlib loads
     device_info = device()
@@ -258,22 +262,19 @@ def benchmark(
     }
     try:
         for model in models:
-            runs = [
-                _run_once(context, model, images, models_dir, warmup, 0) for _ in range(repeats)
-            ]
+            runs = [_run_once(model, images, models_dir, warmup, 0) for _ in range(repeats)]
             summary = {}
             for key in ("latency_ms_p50", "latency_ms_p95", "throughput_fps", "peak_rss_mb"):
-                values = np.array([run[key] for run in runs])
-                summary[key] = float(np.median(values))
-                summary[f"{key}_repeats"] = values.tolist()
+                values = [run[key] for run in runs]
+                summary[key] = None if None in values else float(np.median(values))
+                summary[f"{key}_repeats"] = values
             summary["probes"] = runs[0]["probes"]
             summary["power_w_idle"] = runs[0]["power_w_idle"]
             summary["power_w_load"] = runs[0]["power_w_load"]
             summary["temp_c_start"] = runs[0]["temp_c_start"]
             if duration > 0:
-                summary["sustained"] = _run_once(
-                    context, model, images, models_dir, warmup, duration
-                )["sustained"]
+                long_run = _run_once(model, images, models_dir, warmup, duration)
+                summary["sustained"] = long_run["sustained"]
             else:
                 summary["sustained"] = None
             summary["model_bytes"] = model_bytes(model, models_dir)

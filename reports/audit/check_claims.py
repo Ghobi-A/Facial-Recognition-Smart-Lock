@@ -92,6 +92,14 @@ def derived(results: dict) -> dict[str, float]:
             out[f"{label}: dlib/SFace latency"] = (
                 models["dlib-legacy"]["latency_ms_p50"] / fp32["latency_ms_p50"]
             )
+        for model, entry in models.items():
+            run = entry.get("sustained")
+            if run:
+                first = run["fps_first_window"]
+                if all(isinstance(count, int) for count in run["fps"]):
+                    # older runs stored whole counts, with one probe too many in the first second
+                    first -= 1 / run["window_s"]
+                out[f"{label}: {model} |sustained drift|"] = abs(run["fps_last_window"] / first - 1)
     return out
 
 
